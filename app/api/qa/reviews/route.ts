@@ -227,6 +227,17 @@ export async function POST(request: NextRequest) {
             },
           });
 
+          // XP and skill points are part of this transaction: if the award fails,
+          // the approval is rolled back and can be retried (#324).
+          const { updateUserXpAndSkills } = await import('@/lib/xp-utils');
+          await updateUserXpAndSkills(
+            existingSubmission.assignment.userId,
+            quest.xpReward,
+            quest.skillPointsReward,
+            existingSubmission.assignment.questId,
+            tx
+          );
+
           return { alreadyProcessed: false as const, data, quest };
         }
 
@@ -249,7 +260,7 @@ export async function POST(request: NextRequest) {
         }
         const data = await tx.questSubmission.findUniqueOrThrow({ where: { id: submissionId } });
         return { alreadyProcessed: false as const, data, quest: null };
-      });
+      }, { maxWait: 10_000, timeout: 20_000 });
     } catch (txError) {
       if (txError instanceof AlreadyProcessedError) {
         return NextResponse.json({ error: 'Submission already processed', success: false }, { status: 409 });
@@ -264,15 +275,6 @@ export async function POST(request: NextRequest) {
     const { data, quest } = outcome;
 
     if (quest) {
-      // Update user XP, level, rank, and skill points
-      const { updateUserXpAndSkills } = await import('@/lib/xp-utils');
-      await updateUserXpAndSkills(
-        existingSubmission.assignment.userId,
-        quest.xpReward,
-        quest.skillPointsReward,
-        existingSubmission.assignment.questId
-      );
-
       // Bootcamp tutorial completion tracking (required for tutorial gating)
       if (quest.title.startsWith('Tutorial:')) {
         const bootcampLink = await prisma.bootcampLink.findUnique({

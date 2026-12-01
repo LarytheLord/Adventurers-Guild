@@ -181,25 +181,29 @@ export async function PATCH(
 
       await syncQuestLifecycleStatus(tx, assignment.quest.id);
 
-      return quest;
-    });
-
-    if (!questRewards) {
-      return NextResponse.json({ error: 'Assignment already processed', success: false }, { status: 409 });
-    }
-
-    let xpAwardFailed = false;
-    try {
+      // XP and skill points are part of this transaction: if the award fails,
+      // the approval is rolled back and can be retried (#324).
       const { updateUserXpAndSkills } = await import('@/lib/xp-utils');
       await updateUserXpAndSkills(
         assignment.user.id,
-        questRewards.xpReward,
-        questRewards.skillPointsReward,
+        quest.xpReward,
+        quest.skillPointsReward,
         assignment.quest.id,
+        tx,
       );
-    } catch (xpError) {
-      console.error('[qa-queue] XP award failed for assignment', assignmentId, '— quest is marked complete but XP was not granted:', xpError);
-      xpAwardFailed = true;
+
+      return quest;
+    }, { maxWait: 10_000, timeout: 20_000 }).catch((error: unknown) => {
+      console.error('[qa-queue] Approval failed and was rolled back for assignment', assignmentId, error);
+      return 'failed' as const;
+    });
+
+    if (questRewards === 'failed') {
+      return NextResponse.json({ error: 'Failed to approve submission', success: false }, { status: 500 });
+    }
+
+    if (!questRewards) {
+      return NextResponse.json({ error: 'Assignment already processed', success: false }, { status: 409 });
     }
 
     // Bootcamp tutorial tracking
@@ -222,11 +226,8 @@ export async function PATCH(
     }
 
     return NextResponse.json({
-      message: xpAwardFailed
-        ? 'Quest approved and marked complete, but XP award failed — check server logs'
-        : 'Quest completed — XP awarded',
+      message: 'Quest completed — XP awarded',
       success: true,
-      ...(xpAwardFailed && { xpAwardFailed: true }),
     });
   }
 

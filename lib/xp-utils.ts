@@ -2,7 +2,7 @@
 // Replaces Supabase RPC: update_user_xp_and_skills
 import { prisma } from './db';
 import { getRankForXp } from './ranks';
-import { UserRank } from '@prisma/client';
+import { Prisma, UserRank } from '@prisma/client';
 import { logActivity } from './activity-logger';
 import { updateStreak } from './streak-utils';
 import { checkAchievements } from './achievement-checker';
@@ -19,14 +19,19 @@ export function calculateLevelFromXP(xp: number): number {
 /**
  * Update user XP, level, rank, and skill points in a single transaction.
  * Also updates adventurer_profiles stats (questsCompleted, completionRate).
+ *
+ * Pass `outerTx` to run inside a transaction the caller already holds, so the
+ * XP award commits or rolls back together with the approval that earns it.
+ * Without it, this function opens its own transaction.
  */
 export async function updateUserXpAndSkills(
   userId: string,
   xpGained: number,
   skillPointsGained: number,
-  questId?: string
+  questId?: string,
+  outerTx?: Prisma.TransactionClient
 ): Promise<{ newXp: number; newLevel: number; newRank: string; rankChanged: boolean }> {
-  return prisma.$transaction(async (tx) => {
+  const run = async (tx: Prisma.TransactionClient) => {
     // Get current user stats
     const user = await tx.user.findUnique({
       where: { id: userId },
@@ -110,7 +115,9 @@ export async function updateUserXpAndSkills(
     }
 
     return { newXp, newLevel, newRank, rankChanged };
-  });
+  };
+
+  return outerTx ? run(outerTx) : prisma.$transaction(run);
 }
 
 /**
