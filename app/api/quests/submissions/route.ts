@@ -361,6 +361,17 @@ export async function PUT(request: NextRequest) {
               questSource: quest.source,
             };
 
+            // XP and skill points are part of this transaction: if the award fails,
+            // the approval is rolled back and can be retried (#324).
+            const { updateUserXpAndSkills } = await import('@/lib/xp-utils');
+            await updateUserXpAndSkills(
+              assignmentData.userId,
+              finalXpReward,
+              finalSkillPointsReward,
+              assignmentData.questId,
+              tx
+            );
+
             // Prepare payment info (but do NOT create transaction yet)
             if (quest.monetaryReward && quest.track !== 'BOOTCAMP' && quest.source !== 'TUTORIAL') {
               paymentInfo = {
@@ -388,16 +399,8 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Submission already processed', success: false }, { status: 409 });
     }
 
-    // Process XP and skills (outside transaction)
+    // XP and skills were already awarded inside the transaction above
     if (reviewResult.rewardsPayload) {
-      const { updateUserXpAndSkills } = await import('@/lib/xp-utils');
-      await updateUserXpAndSkills(
-        reviewResult.rewardsPayload.userId,
-        reviewResult.rewardsPayload.xpReward,
-        reviewResult.rewardsPayload.skillPointsReward,
-        assignmentData.questId
-      );
-
       // Referral milestone check — award XP to the referrer if applicable
       const completionCount = await prisma.questCompletion.count({
         where: { userId: reviewResult.rewardsPayload.userId },
