@@ -90,7 +90,9 @@ describe('security headers in next.config.mjs', () => {
       expect(d['style-src']).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'"]));
       expect(d['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:', 'https:']));
       expect(d['font-src']).toEqual(expect.arrayContaining(["'self'", 'data:']));
-      expect(d['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.ingest.sentry.io']));
+      expect(d['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.ingest.sentry.io', 'https://cloudflareinsights.com']));
+      // Cloudflare adds its analytics beacon in front of the site; the live pages reported it as a violation.
+      expect(d['script-src']).toContain('https://static.cloudflareinsights.com');
       expect(d['worker-src']).toEqual(expect.arrayContaining(["'self'", 'blob:']));
     });
 
