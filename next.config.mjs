@@ -15,6 +15,9 @@
 // - 'unsafe-inline' styles: Next and the UI libraries inject style attributes.
 // - Fonts: geist is self-hosted by next/font, so 'self' (data: for small inlined fonts).
 // - Images: user avatars and logos come from arbitrary https hosts, plus data: and blob:.
+// - Cloudflare Web Analytics: Cloudflare sits in front of the site and adds beacon.min.js from
+//   static.cloudflareinsights.com (found with a securitypolicyviolation listener on the live home
+//   page and /login, 3 Dec 2026). The beacon reports to cloudflareinsights.com.
 // - Connect: Sentry (sentry.client.config.ts) posts to *.ingest.sentry.io. The Vercel
 //   Analytics script and beacon use same-origin /_vercel/insights, covered by 'self'.
 // - Workers: Sentry Replay uses a blob: worker.
@@ -24,11 +27,11 @@
 const isProd = process.env.NODE_ENV === 'production';
 const contentSecurityPolicyReportOnly = [
   `default-src 'self'`,
-  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com${isProd ? '' : " 'unsafe-eval'"}`,
   `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' data: blob: https:`,
   `font-src 'self' data:`,
-  `connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io`,
+  `connect-src 'self' https://cloudflareinsights.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io`,
   `worker-src 'self' blob:`,
   `object-src 'none'`,
   `base-uri 'self'`,

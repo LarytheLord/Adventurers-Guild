@@ -22,8 +22,10 @@ function watchConsole(page: Page): string[] {
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     // Vercel Analytics injects /_vercel/insights/script.js, which only exists
-    // on Vercel. Under next start it 404s, so it is not a site defect.
-    if (msg.location().url.includes('/_vercel/')) return;
+    // on Vercel. Under next start it 404s, so it is not a site defect. With
+    // X-Content-Type-Options: nosniff Chromium reports the refused script with the
+    // page as the location and the script URL only in the text, so check both.
+    if (msg.location().url.includes('/_vercel/') || msg.text().includes('/_vercel/insights/')) return;
     errors.push(`console: ${msg.text()} (${msg.location().url})`);
   });
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
